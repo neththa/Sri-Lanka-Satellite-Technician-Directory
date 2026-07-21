@@ -1,0 +1,54 @@
+export type Technician = {
+  id: string
+  name: string
+  phone: string
+  district: string
+  town: string
+}
+
+const SHEET_API_URL =
+  "https://script.google.com/macros/s/AKfycbzoz2Z2RQYQ8PNeudEK9sMrhGoDK2Hobq62wUhOqxyuO75M6Y1Ilp5secSPRWGMsAVUYQ/exec"
+
+function mapRow(row: any, index: number): Technician {
+  // Adjust these keys to match your actual Google Sheet column headers.
+  return {
+    id: String(row.id ?? row.ID ?? index),
+    name: String(row.name ?? row.Name ?? row.technician ?? "").trim(),
+    phone: String(row.phone ?? row.Phone ?? row.mobile ?? row.Mobile ?? "").trim(),
+    district: String(row.district ?? row.District ?? "").trim(),
+    town: String(row.town ?? row.Town ?? "").trim(),
+  }
+}
+
+export async function fetchTechnicians(): Promise<Technician[]> {
+  const res = await fetch(SHEET_API_URL, { cache: "no-store" })
+
+  if (!res.ok) {
+    throw new Error(`Failed to fetch technician data (status ${res.status})`)
+  }
+
+  const raw = await res.json()
+
+  // Apps Script responses vary: could be a raw array, or wrapped in { data: [...] } / { rows: [...] }
+  const rows: any[] = Array.isArray(raw) ? raw : (raw.data ?? raw.rows ?? [])
+
+  return rows
+    .map(mapRow)
+    .filter((t) => t.name && t.district && t.town)
+}
+
+export function buildDistrictTowns(technicians: Technician[]): Record<string, string[]> {
+  const map: Record<string, Set<string>> = {}
+
+  for (const t of technicians) {
+    if (!map[t.district]) map[t.district] = new Set()
+    map[t.district].add(t.town)
+  }
+
+  const result: Record<string, string[]> = {}
+  for (const [district, towns] of Object.entries(map)) {
+    result[district] = Array.from(towns).sort()
+  }
+
+  return result
+}
